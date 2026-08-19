@@ -1,69 +1,47 @@
-import Image from "next/image";
+"use client";
+
+import { useEffect, useState } from "react";
+import { SignOutButton } from "@/app/components/SignOutButton";
+
+type Driver = { customized_driver_id: string; driver_name: string; driver_phone_number: string; driver_status: string; bind_status: string; daily_status: string; reg_city: string };
+const statusTone: Record<string, string> = { Approved: "status-approved", Linked: "status-approved", "Under review": "status-review", "Pending review": "status-review", Offline: "status-neutral" };
+
+function StatusPill({ value }: { value: string }) { return <span className={`status-pill ${statusTone[value] ?? "status-neutral"}`}>{value || "Sin estado"}</span>; }
 
 export default function Home() {
+  const [drivers, setDrivers] = useState<Driver[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [notice, setNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [lastSync, setLastSync] = useState<Date | null>(null);
+
+  async function loadDrivers() {
+    setIsLoading(true);
+    try {
+      const response = await fetch("/api/didi/drivers", { cache: "no-store" });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error ?? "No fue posible consultar conductores.");
+      setDrivers(payload.data.driver_list ?? []);
+      setLastSync(new Date());
+    } catch (error) { setNotice({ type: "error", text: error instanceof Error ? error.message : "Error de conexión." }); }
+    finally { setIsLoading(false); }
+  }
+
+  useEffect(() => {
+    queueMicrotask(() => void loadDrivers());
+    const interval = window.setInterval(() => void loadDrivers(), 60_000);
+    return () => window.clearInterval(interval);
+  }, []);
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <main className="app-shell">
+      <aside className="sidebar"><div className="brand-mark"><span className="brand-icon">OC</span><strong>OneCarNow</strong></div><div className="workspace-label">OPERACIONES / MÉXICO</div><nav className="nav-list" aria-label="Navegación principal"><a className="nav-item active" href="#drivers"><span className="nav-icon">◈</span> Conductores <b>{drivers.length || "—"}</b></a><a className="nav-item" href="#integration"><span className="nav-icon">⌁</span> Integración</a><a className="nav-item" href="/registro"><span className="nav-icon">↗</span> Link público</a></nav><div className="sidebar-footer"><div className="connection-dot"><i /> DiDi API conectada</div><p>Enlace público activo<br /><strong>/registro</strong></p></div></aside>
+      <section className="content-area">
+        <header className="topbar"><div><span className="eyebrow">CENTRO DE CONTROL</span><h1>Conductores</h1></div><div className="topbar-meta"><span className="live-dot" /> {lastSync ? `Última sincronización: ${lastSync.toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" })}` : "Sincronizando..."} <button className="refresh-button" onClick={() => void loadDrivers()} aria-label="Actualizar conductores">↻</button><SignOutButton /></div></header>
+        <div className="content-grid">
+          <section className="drivers-panel" id="drivers"><div className="section-heading"><div><span className="eyebrow">FLEET / DRIVER LIST</span><h2>Estado de la flota</h2></div><span className="count-label">{drivers.length} registrados</span></div>{notice && <div className={`notice ${notice.type}`}>{notice.type === "success" ? "✓" : "!"} {notice.text}</div>}<div className="table-wrap"><table><thead><tr><th>Conductor</th><th>Registro DiDi</th><th>Vinculación</th><th>Actividad</th><th>Ciudad</th></tr></thead><tbody>{isLoading ? <tr><td colSpan={5} className="empty-state">Consultando DiDi...</td></tr> : drivers.length === 0 ? <tr><td colSpan={5} className="empty-state">Aún no hay conductores. Comparte el enlace público para recibir registros.</td></tr> : drivers.map((driver) => <tr key={driver.customized_driver_id}><td><strong>{driver.driver_name || "Sin nombre"}</strong><small>{driver.driver_phone_number}</small></td><td><StatusPill value={driver.driver_status} /></td><td><StatusPill value={driver.bind_status} /></td><td><StatusPill value={driver.daily_status} /></td><td>{driver.reg_city || "—"}</td></tr>)}</tbody></table></div></section>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+        <section className="integration-strip" id="integration"><div><span className="eyebrow">INTEGRACIÓN ACTIVA</span><h2>Sincronización de estados en tiempo real</h2></div><div className="integration-flow"><span className="flow-node">Tu portal</span><b>→</b><span className="flow-node">API DiDi</span><b>→</b><span className="flow-node">Callbacks</span></div></section>
+      </section>
+    </main>
   );
 }
